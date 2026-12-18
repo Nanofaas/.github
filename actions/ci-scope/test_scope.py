@@ -37,7 +37,7 @@ class ScopeTests(unittest.TestCase):
 
     def test_scopes(self):
         for base in ["", "missing", self.base, "0" * 40]:
-            self.assertEqual(self.check(base), "full")
+            self.assertIsNone(self.check(base))
         self.save("README.md", "[doc](docs/a.md#intro)")
         self.commit()
         self.assertEqual(self.check(), "docs")
@@ -84,3 +84,32 @@ class ScopeTests(unittest.TestCase):
             self.assertFalse(reused(run, {**commit, **change}))
         with patch.object(scope, "api", side_effect=OSError):
             self.assertFalse(scope.verified("Nanofaas/test", "ci.yml", self.base, tree))
+
+
+    def test_existing_example_body_and_deletion_force_full_coverage(self):
+        for fence in ("```bash", "~~~yaml"):
+            self.save("README.md", f"Example\n{fence}\nfirst\n{fence[:3]}\n")
+            old = self.commit()
+            self.save("README.md", f"Example\n{fence}\nsecond\n{fence[:3]}\n")
+            changed = self.commit()
+            self.assertEqual(self.check(old), "full")
+            self.save("README.md", "Example\n")
+            self.commit()
+            self.assertEqual(self.check(changed), "full")
+
+    def test_reuse_full_test_input_only_when_diff_is_available(self):
+        import os
+        self.save("docs/input.md", "a test input")
+        self.commit()
+        output = self.root / "output"
+        env = dict(TEST_INPUTS="docs/input.md", GITHUB_EVENT_NAME="push",
+                   GITHUB_REF="refs/heads/main", GITHUB_REPOSITORY="Nanofaas/test",
+                   GITHUB_WORKFLOW_REF="Nanofaas/test/.github/workflows/ci.yml@refs/heads/main",
+                   GITHUB_OUTPUT=str(output))
+        for base, expected in [(self.base, "reused"), ("", "full"), ("f" * 40, "full")]:
+            output.write_text("")
+            with patch.dict(os.environ, env, BASE=base), patch.object(Path, "cwd", return_value=self.root), \
+                    patch.object(scope, "verified", return_value=True) as verify:
+                scope.main()
+                self.assertEqual(verify.called, expected == "reused")
+            self.assertEqual(output.read_text(), f"scope={expected}\nbase=\n")

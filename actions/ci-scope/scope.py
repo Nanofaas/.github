@@ -11,18 +11,40 @@ def git(root, *args):
     return subprocess.check_output(["git", *args], cwd=root, stderr=subprocess.PIPE)
 
 
+def examples(root, revision, path):
+    """Compare whole fenced examples, including edits that leave both fences intact."""
+    if not git(root, "--literal-pathspecs", "ls-tree", "-z", revision, "--", path):
+        return []
+    text = git(root, "show", f"{revision}:{path}").decode()
+    blocks = []
+    fence = None
+    for line in text.splitlines():
+        stripped = line.lstrip()
+        if fence is None:
+            match = re.match(r"(`{3,}|~{3,})", stripped)
+            if not match:
+                continue
+            fence = match[1]
+            blocks.append([line])
+        else:
+            blocks[-1].append(line)
+            if stripped.rstrip() == fence:
+                fence = None
+    return blocks
+
+
 def classify(root, base, test_inputs):
     root = root.resolve()
     if not re.fullmatch("[0-9a-f]{40}", base):
-        return "full"
+        return None
     try:
         # Keep both owners on moves. Empty diffs cannot classify a change.
         names = git(root, "diff", "--no-renames", "--name-only", "-z", base, "HEAD", "--")
     except subprocess.CalledProcessError:
-        return "full"
+        return None
     paths = [os.fsdecode(p) for p in names.split(b"\0") if p]
     if not paths:
-        return "full"
+        return None
     mode = "docs"
     for path in paths:
         if path not in ("README.md", "MIGRATION.md") and not (
@@ -30,7 +52,8 @@ def classify(root, base, test_inputs):
             if mode == "docs":
                 mode = "run"
             continue
-        if path in test_inputs or path.startswith(("docs/examples/", "docs/experiments/")):
+        if (path in test_inputs or path.startswith(("docs/examples/", "docs/experiments/"))
+                or examples(root, base, path) != examples(root, "HEAD", path)):
             mode = "full"
         # Check newly added local references, including in mixed changes.
         patch = git(root, "--literal-pathspecs", "diff", "--no-renames", "-U0",
@@ -38,8 +61,6 @@ def classify(root, base, test_inputs):
         for line in patch.splitlines():
             if not line.startswith("+"):
                 continue
-            if re.match(r"\+\s*```(sh|bash|console|python|yaml|shell)\b", line):
-                mode = "full"
             for link in re.findall(r"\]\(([^)\s]+)", line):
                 url = urlsplit(link.strip("<>"))
                 if url.scheme or url.netloc or not url.path:
@@ -83,7 +104,9 @@ def main():
     env = os.environ
     base = env["BASE"]
     mode = classify(root, base, env["TEST_INPUTS"].splitlines())
-    if mode == "run" and env["GITHUB_EVENT_NAME"] == "push" and env["GITHUB_REF"] == "refs/heads/main":
+    if mode is None:
+        mode = "full"
+    elif mode != "docs" and env["GITHUB_EVENT_NAME"] == "push" and env["GITHUB_REF"] == "refs/heads/main":
         tree = git(root, "rev-parse", "HEAD^{tree}").decode().strip()
         workflow = env["GITHUB_WORKFLOW_REF"].split("@")[0].split("/")[-1]
         if verified(env["GITHUB_REPOSITORY"], workflow, base, tree):
