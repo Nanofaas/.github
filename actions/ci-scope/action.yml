@@ -1,0 +1,27 @@
+name: Check changed documentation and merge inputs
+description: Determine whether component verification is required
+inputs:
+  test-inputs:
+    description: Markdown paths consumed by tests, one per line
+    default: ''
+  directory:
+    description: Checkout path relative to the workspace
+    default: '.'
+outputs:
+  scope:
+    description: full, run, docs or reused
+    value: ${{ steps.scope.outputs.scope }}
+  base:
+    description: Git base for component selectors, empty for full verification
+    value: ${{ steps.scope.outputs.base }}
+runs:
+  using: composite
+  steps:
+    - id: scope
+      shell: bash
+      working-directory: ${{ inputs.directory }}
+      env:
+        BASE: ${{ github.event.pull_request.base.sha || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before) || '' }}
+        TEST_INPUTS: ${{ inputs.test-inputs }}
+        GH_TOKEN: ${{ github.token }}
+      run: python3 -I -B "$GITHUB_ACTION_PATH/scope.py"
