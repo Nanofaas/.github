@@ -32,7 +32,7 @@ NanoFaaS is developed at the [DatAI](https://unimib-datai.github.io/datai-websit
 - [**Rust control plane**](https://github.com/Nanofaas/nanofaas-control-plane-rust) and CLI
 - [**Function SDKs**](https://github.com/Nanofaas/nanofaas-sdks) for Java, Python, Go, JavaScript and Rust, plus the `fn-init` scaffolding tool
 - [**Function catalog**](https://github.com/Nanofaas/nanofaas-functions) with example functions and services
-- [**Platform candidate**](https://github.com/Nanofaas/nanofaas-platform/tree/main) with pinned component revisions, recipes, Helm and Compose
+- [**Platform candidate**](https://github.com/Nanofaas/nanofaas/tree/main) with pinned component revisions, recipes, Helm and Compose
 - [**Gradle plugin**](https://github.com/Nanofaas/nanofaas-gradle-plugin) for building recipes
 - [**NanoLab**](https://github.com/Nanofaas/nanolab) for operations and end-to-end testing
 
